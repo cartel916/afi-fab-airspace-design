@@ -1,0 +1,209 @@
+PAQUET DE DONNÉES « FAB » — affectation des FIR africaines à des blocs fonctionnels d'espace aérien
+=====================================================================================================
+
+Article : Zombré, Olanweraju, Krykhtine, Mora-Camino, « Designing extended air traffic control areas » (SBPO).
+Données : vols-afrique (positions ADS-B adsb.lol, licence ODbL 1.0), produit par fab.py le 2026-10-05 02:12 UTC.
+
+PÉRIODE COUVERTE : 215 journées UTC, du 2025-12-31 au 2026-09-30 (59 absentes : 2026-01-01, 2026-01-02, 2026-01-03,
+                  2026-01-04, 2026-01-05, 2026-01-06, 2026-01-07, 2026-01-08, 2026-01-09, 2026-01-10, 2026-01-11,
+                  2026-01-12…) ; pas une année : pour comparer aux chiffres annuels de l'article, multiplier par
+                  365/211,31 = 1,727 (215 journées moins 88 h de trous de la source). Extrapolation grossière : le
+                  trafic est saisonnier (vols de N_FLT par jour, journées sans trou de la source : 4 674 en mars
+                  2026, 5 924 en août 2026, soit −10 % à +14 % autour de la moyenne de la période) et 3 mois de
+                  l'année ne sont pas couverts (janvier, octobre, novembre) : les valeurs annualisées sont données à
+                  3 chiffres significatifs, comme ordres de grandeur.
+
+CORRESPONDANCE AVEC LES NOTATIONS DE L'ARTICLE
+----------------------------------------------
+N_FLT   = 1 101 271 vols ayant au moins une traversée (longueur > 0) d'une FIR africaine
+          (le fichier final/vols.parquet compte 1 103 625 vols. Les 2 354 autres : 1 878 qui n'ont que des
+          traversées de FIR de longueur nulle, 16 départs ou arrivées d'un aéroport africain sans aucun km dans
+          l'espace africain (gardés pour leur aéroport, km_afrique = 0), 409 qui ne touchent qu'un territoire
+          africain hors des 40 FIR (uniquement Maroc), 51 sans km dans l'espace africain ni aéroport africain, dont
+          33 de la catégorie eu_afrique : Canaries, Madère, Ceuta, Melilla).
+N_FIR   = 40 FIR (article : 45). Les 40 FIR « AFI » de VATSpy regroupées par build_ref.py ; cinq découpages
+          VATSpy y sont des SECTEURS de leur FIR : Lagos DNMM (dans Kano DNKK), Agadir GMAC (dans Casablanca GMMM),
+          Maputo FQMA (dans Beira FQBE), Accra Océanique DGAO (dans Accra DGAC), Canarias Océanique GCCO (dans GCCC).
+j       = colonne « j » (1..40) dans l'ordre de ref/meta.json ; toutes les matrices sont dans cet ordre,
+          avec les codes OACI en en-têtes de lignes et de colonnes.
+A_j     = fir.csv:A_km2 — aire sur la sphère (R = 6 371,0088 km) de la partition de la grille 0,025° de build_ref.py
+          (chaque cellule dans une seule FIR ; cellule = R² dλ (sin φ2 − sin φ1)), plus la partie du polygone située
+          hors du domaine de la grille (A_km2_hors_grille : FAJO, Johannesburg Océanique, descend jusqu'au pôle Sud
+          alors que la grille s'arrête à 72° S). A_km2_polygone = aire exacte du polygone VATSpy (ref/contours.json,
+          côtés droits en longitude/latitude) : plus grande quand les polygones VATSpy se chevauchent
+          (polygone_chevauche = vrai ; Khartoum recouvre Juba, Dar es Salaam recouvre Bujumbura et Kigali).
+y_jj'   = adjacence_fir.csv (0/1) : 1 si deux cellules de la grille des FIR se touchent (8-voisinage, coins
+          compris). fir_frontieres.csv donne pour chaque paire adjacente frontiere_km, la somme des côtés de cellules
+          de la grille partagés (km) : une longueur « en escalier » ≈ 1,22 fois la longueur de la frontière commune
+          des polygones VATSpy (médiane sur 82 paires de plus de 100 km dont aucun polygone ne chevauche un voisin ;
+          quartiles 1,10 et 1,29), à prendre pour comparer les paires entre elles, pas comme longueur géographique
+          (même construction pour frontiere_hors_km et le niveau secteur) ; contact_ponctuel = vrai si < 25 km
+          (contact par un coin : y = 1 quand même).
+d_ij    = d_ij.parquet / d_ij.csv.gz : une ligne par (vol i, FIR j) — vol_id, j, code, km (longueur totale dans la FIR,
+          observée + estimée), km_croisiere (longueur de croisière d_ij, voir CROISIÈRE), heures, heures_croisiere (au
+          prorata des km), part_observee (part des km couverte par des positions réelles), entree / sortie (epoch UTC,
+          première entrée et dernière sortie), n_passages = nombre de lignes de passages de la chaîne pour ce vol et
+          cette FIR, FRAGMENTS CONTIGUS COMPRIS (une traversée coupée par une interruption de ≤ 60 s compte
+          deux fois ; une FIR peut aussi être retraversée) : ce n'est pas n_traversées de la décomposition des
+          transferts ci-dessous, où ces fragments sont fusionnés. La colonne km_croisiere_mesure des versions
+          précédentes (identique à km_croisiere) est supprimée.
+Σ_i d_ij = fir.csv:km_croisiere — membre de gauche de la contrainte de capacité (3). km_total = longueur totale.
+D_jj'   = D_fir.csv : nombre de vols DISTINCTS ayant traversé la FIR j ET la FIR j' (j ≠ j', adjacentes ou non),
+          symétrique, diagonale nulle (le nombre de vols de chaque FIR est fir.csv:n_vols).
+          D_fir_croisiere.csv : idem en ne comptant une traversée que si sa longueur de croisière est > 0.
+NFLI_j  = deux définitions (l'article ne précise pas) :
+          NFLI_sequence  : vols dont la séquence de FIR africaines ne contient QUE la FIR j ;
+          NFLI_aeroports : vols dont l'aéroport de départ ET l'aéroport d'arrivée sont dans la FIR j.
+          ⚠ NFLI_aeroports compte aussi les BOUCLES sur un même aéroport (départ = arrivée) : 9 908 vols
+          dans les FIR africaines (10 030 dans tout vols.parquet), colonne NFLI_aeroports_boucles.
+          Principales : FACA 2 052 FAYP→FAYP (médiane 20,0 min, 45,7 km) ; FAJA 1 778 FALA→FALA (médiane 52,4 min,
+          119,0 km) ; FACA 812 FACT→FACT (médiane 53,7 min, 159,3 km).
+          Aucune ne dure moins de 5 min (ces boucles-artefacts sont écartées par la consolidation).
+          NFLI_aeroports − NFLI_aeroports_boucles = vols entre deux aéroports DISTINCTS de la même FIR.
+L       = paires interdites : non fournies ici (choix de scénario, voir fab_heuristique.py).
+C_k^max, A_k^max : non donnés par l'article (choix de scénario, voir fab_heuristique.py).
+
+FORMULE (11) ET TRANSFERTS RÉELS (T)
+------------------------------------
+NCFIR (11) = Σ_j Σ_(j'≠j) D_jj' = 3 434 618 (paires ordonnées ; 1 717 309 paires non ordonnées), soit ≈ 5,93 M par
+an (× 365/211,31, ordre de grandeur : voir PÉRIODE).
+Article : ≈ 9 600 000 en 2023 (sur un an et sur les 30 principales routes seulement).
+
+T_fir.csv = transferts DIRECTS : nombre de fois où un vol passe de la FIR j (ligne) à la FIR j' (colonne)
+immédiatement (passages consécutifs triés par heure, interruption ≤ 60 s). Lignes/colonnes supplémentaires :
+  EXT = espace aérien non africain (le vol en vient ou y va ; une sortie puis une rentrée compte j→EXT puis EXT→j') ;
+  SOL = décollage depuis / atterrissage sur un aéroport situé dans la FIR (pas un passage de main en route) ;
+  INC = début ou fin de trace dans la FIR sans aéroport connu compatible (couverture ADS-B lacunaire).
+Deux passages consécutifs dans la même FIR séparés de ≤ 60 s sont fusionnés (diagonale de T = 0).
+  Transferts FIR→FIR (passages de main entre centres africains) : 820 169
+  Entrées depuis EXT : 434 067   Sorties vers EXT : 439 765
+  Décollages SOL : 539 452   Atterrissages SOL : 537 003
+  Débuts INC : 152 213   Fins INC : 148 964
+
+Passages de main d'un vol : si sa séquence compte n_traversées traversées de FIR africaines (fragments contigus dans
+une même FIR fusionnés : ce n'est pas la colonne n_passages de d_ij), il subit n_traversées − 1 passages de main,
+sorties d'Afrique exclues (une sortie de l'espace africain suivie d'une rentrée compte j→EXT puis EXT→j', pas j→j').
+Ce n'est pas « n − 1 » avec n = nombre de FIR DISTINCTES traversées :
+  Σ_vols (n_FIR distinctes − 1)                                   = 772 184
+  + FIR retraversées (n_traversées > n_FIR distinctes)            = 72 446
+      dont allers-retours directs j→j'→j : 70 833 (GOOO↔GCCC 24 683, FLFI↔FWLL 8 920, HCSM↔HAAA 5 206, FQBE↔FWLL 4 115)
+  − sorties d'Afrique suivies d'une rentrée (sur 23 508 vols) = 24 461
+  = transferts FIR→FIR                                            = 820 169
+
+Différence avec (11) : un vol qui traverse n FIR africaines DISTINCTES contribue n(n − 1) termes à (11) (toutes les
+paires ordonnées de FIR traversées, adjacentes ou non). (11) croît donc comme le carré de la longueur des routes et
+ne compte pas des franchissements de frontière ; T, lui, compte exactement les franchissements. De même, NCFAB (12)
+additionne D_jj' sur les paires de FIR ADJACENTES situées dans deux FAB différents : un vol qui traverse j puis k
+puis j' (avec j et j' adjacentes) y compte même s'il ne passe jamais directement de j à j'. Le pendant physique de
+(12) est Σ T_jj' sur les paires de FIR de FAB différents.
+
+Plage de ρ (13) = NCFAB / NCFIR : ρ ∈ [0, 1] par construction, mais sur ces données ρ ne peut pas dépasser
+0,537 : même avec une FIR par FAB, NCFAB = Σ des D_jj' sur les paires ADJACENTES = 0,537 × NCFIR ;
+les 46,3 % restants de NCFIR relient des FIR non adjacentes et n'entrent jamais dans (12). Cette plage
+bornée explique en partie pourquoi nos ρ sont plus bas que ceux de l'article (dont la borne n'est pas publiée).
+
+CROISIÈRE
+---------
+Longueur de croisière (au-dessus du FL245) calculée par la chaîne vols-afrique sur les 215 journées et 100 % des
+passages ; fab.py ne l'extrapole pas. Ce n'est pas une mesure directe partout : ≈ 28 % de ces km de croisière
+reposent sur des positions captées (bornes 25-31 % : la répartition dans une traversée mixte n'est pas connue). La
+chaîne donne pour chaque traversée ses km, ses km de croisière et la part de ses km couverte par des positions
+captées, mais pas où la partie observée se place par rapport à la partie en croisière. Valeur centrale (27,9 %) :
+part observée de chaque traversée appliquée uniformément à sa croisière ; borne basse (24,9 %) : seul le
+recouvrement obligé, max(0, km observés + km de croisière − km) par traversée (toute la croisière d'une traversée
+entièrement observée, rien quand les deux parties peuvent être disjointes) ; borne haute (30,7 %) : toute la partie
+observée de chaque traversée supposée en croisière, plafonnée à sa croisière, min(km observés, km de croisière).
+Ailleurs l'altitude est estimée (conventions de la version 9 de la chaîne) : dans un trou de couverture comblé par
+un arc de grand cercle (plus de 120 s et au moins 25 km), elle est interpolée dans le temps entre les deux bords,
+puis relevée au besoin jusqu'à un profil de montée / descente à 3° (172 ft/km) depuis chaque bord, plafonné à
+l'altitude maximale observée du vol ; sur un arc complété jusqu'à l'aéroport de départ (d'arrivée), tout l'arc est
+hors croisière si le premier (dernier) point vu est sous le FL245 — l'avion monte encore (descend déjà) —, sinon les
+150 km côté aéroport le sont ; un arc de recollage (deux morceaux d'un même vol réunis à travers un trou de plus de
+120 s, à minuit ou dans la même journée) est hors croisière sur (24 500 − altitude du bord) / 172 km depuis chaque
+bord vu sous le FL245 (rien si l'altitude du bord est inconnue), en croisière ailleurs. Jusqu'à la version 8, le
+profil à 3° ne s'appliquait qu'aux trous de plus de 30 min et 600 km, un arc complété excluait toujours ses 150 km
+côté aéroport et un arc de recollage comptait entièrement en croisière.
+d_ij (km_croisiere), C_j = Σ_i d_ij (fir.csv:km_croisiere, membre de gauche de (3), C_km_croisiere dans
+instance_fab.json), heures_croisiere et D_fir_croisiere.csv (une traversée n'y compte que si sa longueur de
+croisière est > 0) en dépendent. Part de croisière dans la longueur totale : 83,1 %.
+Contrôle sur 1 101 271 vols dont toutes les traversées portent une croisière (aucun vol sans km_afrique_croisiere
+dans vols.parquet) : Σ_j d_ij croisière / km_afrique_croisiere (vols.parquet) = 1,000 ; référence : Σ_j d_ij km /
+km_afrique = 1,000. Un écart entre ces deux rapports signalerait une incohérence entre les passages et les vols de
+la chaîne.
+
+AUTRES FICHIERS
+---------------
+fir.csv          une ligne par FIR : j, code, nom, au_referentiel, A_km2, A_km2_grille, A_km2_hors_grille,
+                 A_km2_polygone, polygone_chevauche, n_vols (vols distincts), n_passages (lignes de passages, fragments
+                 contigus compris, comme dans d_ij), NFLI_sequence, NFLI_aeroports, NFLI_aeroports_boucles, km_total,
+                 km_croisiere, part_passages_croisiere_calculee (part des passages dont la croisière vient de la chaîne ;
+                 1 = rien d'extrapolé par fab.py ; ex-part_croisiere_mesuree), heures_total, heures_croisiere,
+                 part_observee_km (part des km sur positions captées), part_estimee_km (= 1 − part_observee_km : km sur
+                 positions estimées, trous comblés par grand cercle, arcs complétés ou de recollage), km_moyen_par_vol,
+                 n_voisins, frontiere_hors_km (frontière en escalier avec l'espace non africain), vols_simultanes_moy
+                 (moyenne sur la période HORS trous de la source) / vols_simultanes_max (maximum sur toute la période),
+                 échantillonnés toutes les 5 min, instant_max_utc, heure_pointe_utc,
+                 transferts_entrants / _sortants (T, EXT compris, SOL et INC exclus), decollages_sol, atterrissages_sol,
+                 n_aeroports_actifs, mouvements_aeroports, aeroports (les 12 premiers « code (mouvements) »),
+                 charge_moy_hHH / charge_max_hHH : vols simultanément présents, moyenne et maximum par heure UTC,
+                 entrees_moy_hHH : entrées moyennes par heure UTC (débuts de passage, fusions exclues).
+charge_horaire_fir.csv   le même profil horaire en format long (code, heure_utc, moyenne, max, entrées).
+                         Moyennes et entrées horaires calculées HORS trous de la source (archive adsb.lol
+                         incomplète : avions en vol sous la moitié de leur médiane à la même heure, 20 min au
+                         moins) : 2025-12-31 23:30-24:00; 2026-05-04 22:40-24:00; 2026-05-07 00:00-18:20; 2026-06-06
+                         00:00-10:10; 2026-06-10 21:10-24:00; 2026-06-11 00:00-24:00; 2026-06-12 00:00-04:00;
+                         2026-08-01 15:40-24:00; 2026-08-02 00:00-02:30; 2026-08-09 12:20-18:00; 2026-08-12
+                         20:30-24:00; 2026-08-13 00:00-07:20 (UTC).
+hubs.csv         aéroports classés par mouvements (départs + arrivées dans final/vols.parquet, aéroports identifiés
+                 seulement) avec leur FIR et leur secteur (position de l'aéroport dans la grille) ; rang_afrique =
+                 rang parmi les aéroports situés dans une FIR africaine ; rang_fir_distincte = rang de l'aéroport
+                 s'il est le premier de sa FIR (amorces de l'heuristique), 0 sinon.
+instance_fab.json  tout ce qu'il faut à l'optimisation : listes, A, C (km de croisière et totaux), y, longueurs de
+                 frontière, D, D croisière, T, NFLI, hubs, totaux et contrôles (dont la couverture de la croisière, la
+                 décomposition des transferts et ρ maximal), pour les FIR et pour les secteurs.
+
+NIVEAU SECTEUR (secteur.csv, adjacence_secteur.csv, secteur_frontieres.csv, D_secteur.csv, D_secteur_croisiere.csv,
+T_secteur.csv, charge_horaire_secteur.csv, d_ij_secteur.parquet/.csv.gz) : mêmes définitions, pour 42 secteurs.
+  ⚠ Les secteurs ne couvrent QUE les 10 FIR subdivisées (DAAA, DGAC, DNKK, DTTC, FACA, FAJA, FQBE, GCCC, GMMM, HECC),
+  et pas entièrement DGAC, DNKK et FQBE. Dans T_secteur, EXT = hors secteurs (FIR non subdivisée OU espace non
+  africain). NC(11) secteurs = 6 352 486 ; transferts secteur→secteur = 1 788 584.
+
+
+LIMITES
+-------
+* Couverture ADS-B (part_observee_km = part des km sur positions captées) : 13 FIR sur 40 sont observées à 10 % des km
+  ou plus (Canarias 59 %, Johannesburg 57 %, Le Cap 45 %, Le Caire 38 %, Casablanca 38 %, Alger 34 %, Tunis 33 %,
+  Dakar 27 %, Nairobi 25 %, Luanda 24 %, Tripoli 20 %, Brazzaville 15 %, Sal Océanique 15 %), 3 entre 1 et 10 %
+  (Gaborone 7 %, Roberts 3 %, Seychelles 2 %) ; ailleurs les trajectoires sont ESTIMÉES (arc de grand cercle entre
+  positions captées, ou complétées jusqu'à l'aéroport connu).
+  24 FIR sur 40 sont observées à moins de 1 % des km (part_observee_km) : leurs D et T
+  reposent presque entièrement sur des arcs estimés (FAJO, FIMM, GOOC, FMMM, HSSS, FZZA, DGAC, FTTT, DRRR, FQBE, HCSM, HTDC, HAAA, DNKK, FYWF, FLFI, FVHF, HUEC, HHAA, FWLL, HJJJ, DIII, HBBA, HRYR).
+  Les vols jamais captés et sans route connue manquent : le trafic du centre de l'Afrique est sous-estimé et les hubs
+  bien couverts sont favorisés.
+* Arcs estimés : un arc de grand cercle n'est pas la route ATS réelle ; les D et T entre FIR voisines peuvent en
+  être déplacés (part_estimee_km = 1 − part_observee_km donne la part des km sur positions estimées).
+* FIR VATSpy : approximation communautaire des limites OACI ; 40 FIR ici contre 45 dans l'article.
+* Aéroports : départ/arrivée connus pour une partie des vols seulement (voir *_source dans vols.parquet) ; NFLI_aeroports
+  et les mouvements des hubs sont donc des minorants. Codes d'aéroport des vols absents de ref/aeroports.csv (donc sans
+  FIR ni rang dans hubs.csv) : aucun.
+* Période : 215 journées UTC, du 2025-12-31 au 2026-09-30 (59 absentes : 2026-01-01, 2026-01-02, 2026-01-03, 2026-01-04, 2026-01-05, 2026-01-06, 2026-01-07, 2026-01-08, 2026-01-09, 2026-01-10, 2026-01-11, 2026-01-12…), pas une année complète.
+* Transferts directs entre FIR non adjacentes : 0.
+* Une trace qui longe une frontière avec l'espace non africain peut y sortir et rentrer plusieurs fois (j→EXT→j).
+
+CONTRÔLES
+---------
+Niveau FIR : D symétrique : oui ; diagonale nulle : oui ;
+y symétrique : oui ; FIR sans voisin : aucune ;
+écarts aire du polygone / A_j > 1 % : HSSS +33,9 %, HTDC +4,0 %.
+Niveau secteur : transferts directs entre secteurs non adjacents : 9 272 (0,52 % des transferts secteur→secteur). Ce
+sont des franchissements par un coin ou par une bande étroite d’un secteur intermédiaire : le segment entre deux
+points consécutifs de la trace (positions captées ou points des arcs estimés) coupe cette zone sans y avoir de
+point, et aucun passage n'y est enregistré. Paires principales (deux sens) : HECC-1↔HECC-3 4 195,
+GCCC-RC2↔GCCC-RW3 2 186, GCCC-RCW↔GCCC-RNE 1 644, GCCC-RNE↔GCCC-RW3 1 208, FAJA-NE↔FAJA-SW 31, FAJA-NW↔FAJA-W 6.
+Secteurs sans voisin : aucun.
+
+RÉGÉNÉRER
+---------
+  cd ~/Claude\ Clode/vols-afrique
+  nice -n 10 .venv/bin/python fab.py              # ce paquet (lecture seule de final/ et ref/)
+  nice -n 10 .venv/bin/python fab_heuristique.py  # scénarios de l'article, cartes, fab/scenarios/

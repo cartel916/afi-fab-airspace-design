@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+final*/
+web*/
+rapport*/
+fab/scenarios/
+*.parquet
+*.csv.gz
+.DS_Store
