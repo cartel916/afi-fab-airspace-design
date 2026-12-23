@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2025-2026 Félix Mora-Camino & Contributors
+Copyright (c) 2026 Félix Mora-Camino
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,9 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-Data License Notice:
-Source code in this repository is licensed under the MIT License above.
-Aggregated FIR/sector matrices and benchmark instances in fab/ are derived from
-adsb.lol globe_history (© adsb.lol contributors) under ODbL 1.0.
